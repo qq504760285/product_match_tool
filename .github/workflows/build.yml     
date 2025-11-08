@@ -1,0 +1,122 @@
+name: Build Cross-Platform Executables
+
+on:
+  push:
+    tags:
+      - 'v*'  # 仅当推送类似 v1.0 的 tag 时触发发布
+  workflow_dispatch:  # 允许手动触发
+
+permissions:
+  contents: write  # 用于创建 release 和上传 asset
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install pyinstaller
+          pip install -r requirements.txt
+
+      - name: Build with PyInstaller
+        run: |
+          pyinstaller --onefile --windowed --name "ProductMatchTool" app.py
+
+      - name: Compress artifact
+        run: |
+          Compress-Archive -Path dist\ProductMatchTool.exe -DestinationPath ProductMatchTool_Windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProductMatchTool_Windows
+          path: ProductMatchTool_Windows.zip
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install pyinstaller
+          pip install -r requirements.txt
+
+      - name: Build with PyInstaller
+        run: |
+          pyinstaller --onefile --windowed --name "ProductMatchTool" app.py
+
+      - name: Make executable and compress
+        run: |
+          chmod +x dist/ProductMatchTool
+          tar -czvf ProductMatchTool_macOS.tar.gz -C dist ProductMatchTool
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProductMatchTool_macOS
+          path: ProductMatchTool_macOS.tar.gz
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y libgtk-3-0 libnotify-dev libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libuuid1 libappindicator3-1 libsecret-1-0
+          pip install --upgrade pip
+          pip install pyinstaller
+          pip install -r requirements.txt
+
+      - name: Build with PyInstaller
+        run: |
+          pyinstaller --onefile --windowed --name "ProductMatchTool" app.py
+
+      - name: Make executable and compress
+        run: |
+          chmod +x dist/ProductMatchTool
+          tar -czvf ProductMatchTool_Linux.tar.gz -C dist ProductMatchTool
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProductMatchTool_Linux
+          path: ProductMatchTool_Linux.tar.gz
+
+  release:
+    needs: [build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create Release
+        id: create_release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/ProductMatchTool_Windows/ProductMatchTool_Windows.zip
+            artifacts/ProductMatchTool_macOS/ProductMatchTool_macOS.tar.gz
+            artifacts/ProductMatchTool_Linux/ProductMatchTool_Linux.tar.gz
+          draft: false
+          prerelease: false
